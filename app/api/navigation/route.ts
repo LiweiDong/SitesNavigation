@@ -1,4 +1,5 @@
-import { getDatabase, nextPosition, snapshot } from '../../../db/index';
+import { getDatabase, nextPosition, setSetting, snapshot } from '../../../db/index';
+import { authConfigured, isAdmin } from '../../../lib/auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,50 +12,63 @@ function validUrl(value: unknown) {
 }
 
 export async function GET() {
-  return Response.json(snapshot());
+  const authenticated = await isAdmin();
+  return Response.json({ ...snapshot(getDatabase(), authenticated), configured: authConfigured() });
 }
 
+function unauthorized() { return Response.json({ error: '请先输入管理密码' }, { status: 401 }); }
+
 export async function POST(request: Request) {
+  if (!(await isAdmin())) return unauthorized();
   const database = getDatabase();
   const body = await request.json() as Record<string, unknown>;
   if (body.type === 'category') {
     const name = text(body.name, 30);
     if (!name) return Response.json({ error: '请输入分类名称' }, { status: 400 });
     const row = database.prepare('SELECT COUNT(*) AS count FROM categories').get() as { count: number };
-    database.prepare('INSERT INTO categories (name, position) VALUES (?, ?)').run(name, Number(row.count));
+    database.prepare('INSERT INTO categories (name, position, is_private) VALUES (?, ?, ?)').run(name, Number(row.count), body.isPrivate ? 1 : 0);
   } else if (body.type === 'site') {
     const name = text(body.name, 60); const url = validUrl(body.url);
     if (!name || !url) return Response.json({ error: '请填写有效的名称和网址' }, { status: 400 });
-    database.prepare('INSERT INTO sites (category_id, name, url, description, color, position) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id(body.categoryId), name, url, text(body.description, 120), text(body.color, 20) || 'sage', nextPosition(database));
+    database.prepare('INSERT INTO sites (category_id, name, url, description, color, position, is_private) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(id(body.categoryId), name, url, text(body.description, 120), text(body.color, 20) || 'sage', nextPosition(database), body.isPrivate ? 1 : 0);
   } else if (body.type === 'divider') {
     const name = text(body.name, 40);
     if (!name) return Response.json({ error: '请输入分隔符名称' }, { status: 400 });
-    database.prepare('INSERT INTO dividers (category_id, name, position) VALUES (?, ?, ?)').run(id(body.categoryId), name, nextPosition(database));
+    database.prepare('INSERT INTO dividers (category_id, name, position, is_private) VALUES (?, ?, ?, ?)').run(id(body.categoryId), name, nextPosition(database), body.isPrivate ? 1 : 0);
   } else return Response.json({ error: '未知操作' }, { status: 400 });
-  return Response.json(snapshot(database));
+  return Response.json({ ...snapshot(database, true), configured: true });
 }
 
 export async function PATCH(request: Request) {
+  if (!(await isAdmin())) return unauthorized();
   const database = getDatabase();
-  const body = await request.json() as Record<string, unknown>; const targetId = id(body.id);
+  const body = await request.json() as Record<string, unknown>;
+  if (body.type === 'settings') {
+    const siteName = text(body.siteName, 30);
+    if (!siteName) return Response.json({ error: '请输入站点名称' }, { status: 400 });
+    setSetting('site_name', siteName, database);
+    return Response.json({ ...snapshot(database, true), configured: true });
+  }
+  const targetId = id(body.id);
   if (!targetId) return Response.json({ error: '记录不存在' }, { status: 400 });
   if (body.type === 'category') {
     const name = text(body.name, 30); if (!name) return Response.json({ error: '请输入分类名称' }, { status: 400 });
-    database.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, targetId);
+    database.prepare('UPDATE categories SET name = ?, is_private = ? WHERE id = ?').run(name, body.isPrivate ? 1 : 0, targetId);
   } else if (body.type === 'site') {
     const name = text(body.name, 60); const url = validUrl(body.url);
     if (!name || !url) return Response.json({ error: '请填写有效的名称和网址' }, { status: 400 });
-    database.prepare('UPDATE sites SET category_id = ?, name = ?, url = ?, description = ?, color = ? WHERE id = ?')
-      .run(id(body.categoryId), name, url, text(body.description, 120), text(body.color, 20) || 'sage', targetId);
+    database.prepare('UPDATE sites SET category_id = ?, name = ?, url = ?, description = ?, color = ?, is_private = ? WHERE id = ?')
+      .run(id(body.categoryId), name, url, text(body.description, 120), text(body.color, 20) || 'sage', body.isPrivate ? 1 : 0, targetId);
   } else if (body.type === 'divider') {
     const name = text(body.name, 40); if (!name) return Response.json({ error: '请输入分隔符名称' }, { status: 400 });
-    database.prepare('UPDATE dividers SET category_id = ?, name = ? WHERE id = ?').run(id(body.categoryId), name, targetId);
+    database.prepare('UPDATE dividers SET category_id = ?, name = ?, is_private = ? WHERE id = ?').run(id(body.categoryId), name, body.isPrivate ? 1 : 0, targetId);
   } else return Response.json({ error: '未知操作' }, { status: 400 });
-  return Response.json(snapshot(database));
+  return Response.json({ ...snapshot(database, true), configured: true });
 }
 
 export async function DELETE(request: Request) {
+  if (!(await isAdmin())) return unauthorized();
   const database = getDatabase();
   const body = await request.json() as Record<string, unknown>; const targetId = id(body.id);
   if (!targetId) return Response.json({ error: '记录不存在' }, { status: 400 });
@@ -69,5 +83,5 @@ export async function DELETE(request: Request) {
   } else if (body.type === 'site') database.prepare('DELETE FROM sites WHERE id = ?').run(targetId);
   else if (body.type === 'divider') database.prepare('DELETE FROM dividers WHERE id = ?').run(targetId);
   else return Response.json({ error: '未知操作' }, { status: 400 });
-  return Response.json(snapshot(database));
+  return Response.json({ ...snapshot(database, true), configured: true });
 }

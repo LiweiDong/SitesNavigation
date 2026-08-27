@@ -26,10 +26,6 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# local environment
-.env*
-!.env.example
-
 # deployment and generated files
 .vercel
 next-env.d.ts
@@ -42,3 +38,8 @@ next-env.d.ts
 /data/*.sqlite
 /data/*.sqlite-shm
 /data/*.sqlite-wal
+/data/*.sqlite-journal
+
+# local editor settings
+/.idea/
+/.vscode/
