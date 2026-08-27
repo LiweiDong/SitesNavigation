@@ -51,12 +51,12 @@ npm run dev
 
 ```bash
 npm ci
-npm run build
 npm start
 ```
 
 默认监听 `3000` 端口。无需 `.env`，无需设置 `NEXT_PUBLIC_SITE_URL` 或其他环境变量。
-对于宝塔，启动选项选择 `start: node server.mjs`；如果面板没有识别到下拉项，可将根目录 `server.mjs` 作为自定义启动文件。
+`npm start` 会先在当前运行用户和 Node.js 环境中完成构建，再启动生产服务。
+对于宝塔，启动选项选择 `start: npm run build && npm run serve`；如果面板没有识别到下拉项，可使用自定义命令 `npm start`。
 
 Docker：
 
@@ -100,7 +100,8 @@ FangzhouNavigation/
 | `npm run dev` | 启动本地开发服务 |
 | `npm run lint` | 执行 ESLint 检查 |
 | `npm run build` | 生成生产构建和 standalone 运行目录 |
-| `npm start` | 启动生产服务 |
+| `npm run serve` | 仅启动已生成的生产构建 |
+| `npm start` | 在同一运行环境中构建并启动生产服务 |
 | `npm run check` | 依次执行 lint 和生产构建 |
 
 `postbuild` 会排除 standalone 产物中的运行数据，防止本地 SQLite 被带入部署包或 Docker 镜像。

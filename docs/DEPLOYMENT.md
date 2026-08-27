@@ -15,7 +15,6 @@
 
 ```bash
 npm ci
-npm run build
 npm start
 ```
 
@@ -32,8 +31,8 @@ SQLite 的 `-wal` 和 `-shm` 文件可能在运行期间出现，这是 WAL 模�
 
 1. 在 Node 项目管理器中选择 Node.js 22。
 2. 安装依赖：`npm ci`。
-3. 构建项目：`npm run build`。
-4. 启动选项选择：`start: node server.mjs`。
+3. 启动选项选择：`start: npm run build && npm run serve`。
+4. 宝塔会在自己选定的 Node.js 版本和运行用户下先构建、再启动服务。
 5. 确保运行用户拥有 `data/` 目录的读写权限。
 6. 使用宝塔站点的 Nginx 反向代理到 `http://127.0.0.1:3000`。
 
@@ -43,17 +42,20 @@ SQLite 的 `-wal` 和 `-shm` 文件可能在运行期间出现，这是 WAL 模�
 {
   "main": "server.mjs",
   "scripts": {
-    "start": "node server.mjs"
+    "serve": "node server.mjs",
+    "start": "npm run build && npm run serve"
   }
 }
 ```
 
 不要将 `build: next build` 选为启动项，它会在编译结束后退出，不会持续监听端口。
-如果当前宝塔版本未刷新下拉项，选择“自定义启动命令”，填写绝对路径：
+如果当前宝塔版本未刷新下拉项，选择“自定义启动命令”，填写：
 
 ```bash
-node /www/wwwroot/nav.dongliwei.cn/server.mjs
+npm start
 ```
+
+这种方式避免 SSH 终端中的 `root`/Node.js 环境与宝塔 `www`/项目 Node.js 环境不一致。
 
 Nginx 参考配置：
 
@@ -101,10 +103,9 @@ docker compose logs -f fangzhou-navigation
 ```bash
 git pull
 npm ci
-npm run build
 ```
 
-然后重启 Node 服务。程序启动时会自动检查并补充已支持的数据库字段。升级前仍建议备份 `data/`。
+如果由宝塔托管进程，完成上述命令后直接在面板重启，由 `start` 脚本完成构建和启动。普通 Node.js 服务器则继续执行 `npm start`。程序启动时会自动检查并补充已支持的数据库字段。升级前仍建议备份 `data/`。
 
 ## 迁移
 

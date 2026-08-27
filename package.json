@@ -19,7 +19,8 @@
     "dev": "next dev",
     "build": "next build",
     "postbuild": "node scripts/prepare-standalone.mjs",
-    "start": "node server.mjs",
+    "serve": "node server.mjs",
+    "start": "npm run build && npm run serve",
     "lint": "eslint . --ignore-pattern .next",
     "check": "npm run lint && npm run build"
   },
