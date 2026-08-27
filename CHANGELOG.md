@@ -8,6 +8,7 @@
 
 - 面向 GitHub 开源协作的文档、Issue/PR 模板和 CI。
 - 依赖安全审计和 Dependabot 自动更新。
+- 森林、海盐、暮紫和暖沙四套可持久化的前端配色。
 
 ### Changed
 

@@ -8,6 +8,7 @@ type Divider = { id: number; categoryId: number | null; name: string; position: 
 type Snapshot = { siteName: string; categories: Category[]; sites: Site[]; dividers: Divider[]; authenticated: boolean; configured: boolean };
 type SiteDraft = { id?: number; name: string; url: string; description: string; categoryId: string; color: string; isPrivate: boolean };
 type DividerDraft = { id?: number; name: string; categoryId: string; isPrivate: boolean };
+type Theme = 'forest' | 'ocean' | 'plum' | 'sand';
 
 const starter: Snapshot = {
   siteName: '方舟',
@@ -24,6 +25,18 @@ const starter: Snapshot = {
 };
 const blankSite: SiteDraft = { name: '', url: '', description: '', categoryId: '', color: 'sage', isPrivate: false };
 const colors = ['sage', 'purple', 'coral', 'ink', 'cream', 'red', 'blue'];
+const themes: Array<{ id: Theme; name: string }> = [
+  { id: 'forest', name: '森林' },
+  { id: 'ocean', name: '海盐' },
+  { id: 'plum', name: '暮紫' },
+  { id: 'sand', name: '暖沙' },
+];
+
+function getSavedTheme(): Theme {
+  if (typeof window === 'undefined') return 'forest';
+  const savedTheme = window.localStorage.getItem('fangzhou-theme');
+  return themes.some((item) => item.id === savedTheme) ? savedTheme as Theme : 'forest';
+}
 
 function SiteIcon({ site }: { site: Site }) {
   const direct = new URL('/favicon.ico', site.url).toString();
@@ -47,16 +60,25 @@ export default function Home() {
   const [categoryDraft, setCategoryDraft] = useState<{ id?: number; name: string; isPrivate: boolean } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [siteNameDraft, setSiteNameDraft] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(getSavedTheme);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const themeRef = useRef<HTMLDivElement>(null);
 
   async function loadSnapshot() { const response = await fetch('/api/navigation', { cache: 'no-store' }); const result = await response.json(); setData({ ...result, dividers: result.dividers ?? [] }); }
   useEffect(() => { fetch('/api/navigation', { cache: 'no-store' }).then((response) => response.json()).then((result) => setData({ ...result, dividers: result.dividers ?? [] })).catch(() => setMessage('暂时无法读取保存的数据')); }, []);
   useEffect(() => { const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchRef.current?.focus(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   useEffect(() => { if (!message) return; const timer = window.setTimeout(() => setMessage(''), 2600); return () => window.clearTimeout(timer); }, [message]);
   useEffect(() => { document.title = `${data.siteName} · 个人导航`; }, [data.siteName]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; window.localStorage.setItem('fangzhou-theme', theme); }, [theme]);
+  useEffect(() => {
+    const closeTheme = (event: PointerEvent) => { if (!themeRef.current?.contains(event.target as Node)) setThemeOpen(false); };
+    window.addEventListener('pointerdown', closeTheme);
+    return () => window.removeEventListener('pointerdown', closeTheme);
+  }, []);
 
   const visibleSites = useMemo(() => data.sites.filter((site) => {
     const inCategory = selected === 'all' || site.categoryId === selected; const term = query.trim().toLowerCase();
@@ -83,6 +105,7 @@ export default function Home() {
   function editSite(event: MouseEvent, site: Site) { event.preventDefault(); event.stopPropagation(); if (!data.authenticated) return; setSiteDraft({ id: site.id, name: site.name, url: site.url, description: site.description, categoryId: site.categoryId?.toString() ?? '', color: site.color, isPrivate: Boolean(site.isPrivate) }); }
   async function login(event: FormEvent) { event.preventDefault(); setBusy(true); try { const response = await fetch('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || '登录失败'); await loadSnapshot(); setPassword(''); setLoginOpen(false); setMessage('已进入管理模式'); } catch (error) { setMessage(error instanceof Error ? error.message : '登录失败'); } finally { setBusy(false); } }
   async function logout() { await fetch('/api/auth', { method: 'DELETE' }); setSelected('all'); await loadSnapshot(); setMessage('已退出管理模式'); }
+  function chooseTheme(nextTheme: Theme) { setTheme(nextTheme); setThemeOpen(false); }
 
   return <main className="app-shell">
     <aside className="sidebar">
@@ -95,7 +118,7 @@ export default function Home() {
     </aside>
 
     <section className="content">
-      <header className="topbar"><label className="search-wrap"><span>⌕</span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} aria-label="搜索站点" placeholder="搜索你的站点…" /><kbd>⌘ K</kbd></label><div className="top-actions">{data.authenticated ? <><button className="settings-button" onClick={() => setSiteNameDraft(data.siteName)}>站点设置</button><button className="logout-button" onClick={logout}>退出管理</button><button className="add-divider" onClick={() => setDividerDraft({ name: '', categoryId: selected === 'all' ? '' : String(selected), isPrivate: false })}>— 分隔符</button><button className="add-site" onClick={() => setSiteDraft({ ...blankSite, categoryId: selected === 'all' ? '' : String(selected) })}>＋ 添加站点</button></> : <button className="login-button" onClick={() => setLoginOpen(true)}>管理登录</button>}</div></header>
+      <header className="topbar"><label className="search-wrap"><span>⌕</span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} aria-label="搜索站点" placeholder="搜索你的站点…" /><kbd>⌘ K</kbd></label><div className="top-actions"><div className="theme-picker" ref={themeRef}><button className="theme-trigger" type="button" aria-label="切换页面配色" aria-haspopup="menu" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}><i className="theme-dot" /><span className="theme-label">配色</span><b>⌔</b></button>{themeOpen && <div className="theme-menu" role="menu" aria-label="页面配色">{themes.map((item) => <button type="button" role="menuitemradio" aria-checked={theme === item.id} className={theme === item.id ? 'selected' : ''} onClick={() => chooseTheme(item.id)} key={item.id}><i className={`theme-swatch ${item.id}`} /><span>{item.name}</span>{theme === item.id && <b>✓</b>}</button>)}</div>}</div>{data.authenticated ? <><button className="settings-button" onClick={() => setSiteNameDraft(data.siteName)}>站点设置</button><button className="logout-button" onClick={logout}>退出管理</button><button className="add-divider" onClick={() => setDividerDraft({ name: '', categoryId: selected === 'all' ? '' : String(selected), isPrivate: false })}>— 分隔符</button><button className="add-site" onClick={() => setSiteDraft({ ...blankSite, categoryId: selected === 'all' ? '' : String(selected) })}>＋ 添加站点</button></> : <button className="login-button" onClick={() => setLoginOpen(true)}>管理登录</button>}</div></header>
       <div className="mobile-categories"><button className={selected === 'all' ? 'active' : ''} onClick={() => setSelected('all')}>全部</button>{data.categories.map((category) => <button className={selected === category.id ? 'active' : ''} onClick={() => setSelected(category.id)} key={category.id}>{category.isPrivate ? '● ' : ''}{category.name}</button>)}{data.authenticated && <button onClick={() => setCategoryDraft({ name: '', isPrivate: false })}>＋</button>}</div>
       <div className="hero"><p className="eyebrow">YOUR PRIVATE COMPASS</p><h1>今天，要去哪里？</h1><p>把常去的地方放在手边，让每一次出发都更简单。</p></div>
       <div className="section-head"><div><h2>{activeName}</h2><span>{visibleSites.length} 个收藏</span>{data.authenticated && <b className="admin-mark">管理中</b>}</div>{data.authenticated && selected !== 'all' && <button className="manage-category" onClick={() => { const category = data.categories.find((item) => item.id === selected); if (category) setCategoryDraft({ id: category.id, name: category.name, isPrivate: Boolean(category.isPrivate) }); }}>编辑分类</button>}</div>
