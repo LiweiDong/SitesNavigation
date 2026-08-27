@@ -50,6 +50,59 @@ export async function PATCH(request: Request) {
     setSetting('site_name', siteName, database);
     return Response.json({ ...snapshot(database, true), configured: true });
   }
+  if (body.type === 'orderList') {
+    if (body.scope === 'categories') {
+      const orderedIds = Array.isArray(body.ids) ? body.ids.map(id).filter((value): value is number => value !== null) : [];
+      const existingIds = (database.prepare('SELECT id FROM categories').all() as Array<{ id: number }>).map((row) => row.id);
+      if (orderedIds.length !== existingIds.length || new Set(orderedIds).size !== orderedIds.length || existingIds.some((value) => !orderedIds.includes(value))) {
+        return Response.json({ error: '分类排序数据不完整' }, { status: 400 });
+      }
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const update = database.prepare('UPDATE categories SET position = ? WHERE id = ?');
+        orderedIds.forEach((value, position) => update.run(position, value));
+        database.exec('COMMIT');
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+      return Response.json({ ...snapshot(database, true), configured: true });
+    }
+    if (body.scope === 'items') {
+      const categoryId = id(body.categoryId);
+      const orderedItems = Array.isArray(body.items) ? body.items.flatMap((value) => {
+        if (!value || typeof value !== 'object') return [];
+        const item = value as Record<string, unknown>;
+        const itemId = id(item.id);
+        const kind = item.kind === 'site' || item.kind === 'divider' ? item.kind : null;
+        return itemId && kind ? [{ id: itemId, kind }] : [];
+      }) : [];
+      const existingItems = database.prepare(`
+        SELECT kind, id FROM (
+          SELECT 'site' AS kind, id, category_id FROM sites
+          UNION ALL
+          SELECT 'divider' AS kind, id, category_id FROM dividers
+        ) WHERE category_id IS ?
+      `).all(categoryId) as Array<{ id: number; kind: 'site' | 'divider' }>;
+      const key = (item: { id: number; kind: string }) => `${item.kind}-${item.id}`;
+      const orderedKeys = orderedItems.map(key);
+      if (orderedItems.length !== existingItems.length || new Set(orderedKeys).size !== orderedKeys.length || existingItems.some((value) => !orderedKeys.includes(key(value)))) {
+        return Response.json({ error: '站点排序数据不完整' }, { status: 400 });
+      }
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const updateSite = database.prepare('UPDATE sites SET position = ? WHERE id = ?');
+        const updateDivider = database.prepare('UPDATE dividers SET position = ? WHERE id = ?');
+        orderedItems.forEach((item, position) => (item.kind === 'site' ? updateSite : updateDivider).run(position, item.id));
+        database.exec('COMMIT');
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+      return Response.json({ ...snapshot(database, true), configured: true });
+    }
+    return Response.json({ error: '未知排序范围' }, { status: 400 });
+  }
   if (body.type === 'order') {
     const targetId = id(body.id);
     const targetType = body.targetType === 'category' || body.targetType === 'site' || body.targetType === 'divider' ? body.targetType : null;

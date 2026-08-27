@@ -31,7 +31,7 @@ SQLite 的 `-wal` 和 `-shm` 文件可能在运行期间出现，这是 WAL 模�
 
 1. 在 Node 项目管理器中选择 Node.js 22。
 2. 安装依赖：`npm ci`。
-3. 启动选项选择：`start: npm run build && npm run serve`。
+3. 启动选项选择：`start: node server.mjs`。
 4. 宝塔会在自己选定的 Node.js 版本和运行用户下先构建、再启动服务。
 5. 确保运行用户拥有 `data/` 目录的读写权限。
 6. 使用宝塔站点的 Nginx 反向代理到 `http://127.0.0.1:3000`。
@@ -42,8 +42,9 @@ SQLite 的 `-wal` 和 `-shm` 文件可能在运行期间出现，这是 WAL 模�
 {
   "main": "server.mjs",
   "scripts": {
+    "prestart": "npm run build",
     "serve": "node server.mjs",
-    "start": "npm run build && npm run serve"
+    "start": "node server.mjs"
   }
 }
 ```
@@ -56,6 +57,14 @@ npm start
 ```
 
 这种方式避免 SSH 终端中的 `root`/Node.js 环境与宝塔 `www`/项目 Node.js 环境不一致。
+
+Webhook 只负责拉取代码时，建议使用项目运行用户并限制为快进更新：
+
+```bash
+runuser -u www -- git -C /www/wwwroot/nav.dongliwei.cn pull --ff-only origin main
+```
+
+拉取完成后仍需由宝塔重启 Node 项目，`prestart` 才会构建新版本。若 Webhook 已配置后续的宝塔重启动作，则无需额外执行构建命令。
 
 Nginx 参考配置：
 

@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 站点、分类和分隔线的新增、编辑与删除
+- 站点、分类和分隔线的新增、编辑、删除与拖动排序
 - 桌面端每行至少四张站点卡片，同时支持移动端布局
 - 自动读取站点 favicon，失败时回退到首字母
 - 管理密码保护，未登录访客只能查看
@@ -55,8 +55,8 @@ npm start
 ```
 
 默认监听 `3000` 端口。无需 `.env`，无需设置 `NEXT_PUBLIC_SITE_URL` 或其他环境变量。
-`npm start` 会先在当前运行用户和 Node.js 环境中完成构建，再启动生产服务。
-对于宝塔，启动选项选择 `start: npm run build && npm run serve`；如果面板没有识别到下拉项，可使用自定义命令 `npm start`。
+`npm start` 会通过 `prestart` 先在当前运行用户和 Node.js 环境中完成构建，再直接启动生产服务，避免额外嵌套服务进程。
+对于宝塔，启动选项选择 `start: node server.mjs`；如果面板没有识别到下拉项，可使用自定义命令 `npm start`。
 
 Docker：
 
@@ -101,7 +101,7 @@ FangzhouNavigation/
 | `npm run lint` | 执行 ESLint 检查 |
 | `npm run build` | 生成生产构建和 standalone 运行目录 |
 | `npm run serve` | 仅启动已生成的生产构建 |
-| `npm start` | 在同一运行环境中构建并启动生产服务 |
+| `npm start` | 通过 `prestart` 构建后直接启动生产服务 |
 | `npm run check` | 依次执行 lint 和生产构建 |
 
 `postbuild` 会排除 standalone 产物中的运行数据，防止本地 SQLite 被带入部署包或 Docker 镜像。

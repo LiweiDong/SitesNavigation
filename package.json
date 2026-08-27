@@ -20,7 +20,8 @@
     "build": "next build",
     "postbuild": "node scripts/prepare-standalone.mjs",
     "serve": "node server.mjs",
-    "start": "npm run build && npm run serve",
+    "prestart": "npm run build",
+    "start": "node server.mjs",
     "lint": "eslint . --ignore-pattern .next",
     "check": "npm run lint && npm run build"
   },
