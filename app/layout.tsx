@@ -5,6 +5,10 @@ import './globals.css';
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 const serif = Noto_Serif_SC({ variable: '--font-serif', subsets: ['latin'], weight: ['500'] });
 
+// Keep the HTML shell fresh across standalone deployments and CDN layers.
+// Hashed assets under /_next/static remain immutable and long-lived.
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: '方舟 · 个人导航',
   description: '把常去的站点收进你的私人互联网入口。',
