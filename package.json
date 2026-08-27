@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "零环境变量、可独立部署的个人导航站",
   "private": true,
+  "main": "server.mjs",
   "license": "MIT",
   "keywords": [
     "navigation",
@@ -18,7 +19,7 @@
     "dev": "next dev",
     "build": "next build",
     "postbuild": "node scripts/prepare-standalone.mjs",
-    "start": "node .next/standalone/server.js",
+    "start": "node server.mjs",
     "lint": "eslint . --ignore-pattern .next",
     "check": "npm run lint && npm run build"
   },

@@ -56,6 +56,7 @@ npm start
 ```
 
 默认监听 `3000` 端口。无需 `.env`，无需设置 `NEXT_PUBLIC_SITE_URL` 或其他环境变量。
+对于宝塔，启动选项选择 `start: node server.mjs`；如果面板没有识别到下拉项，可将根目录 `server.mjs` 作为自定义启动文件。
 
 Docker：
 
