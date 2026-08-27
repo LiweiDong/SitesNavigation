@@ -50,6 +50,40 @@ export async function PATCH(request: Request) {
     setSetting('site_name', siteName, database);
     return Response.json({ ...snapshot(database, true), configured: true });
   }
+  if (body.type === 'order') {
+    const targetId = id(body.id);
+    const targetType = body.targetType === 'category' || body.targetType === 'site' || body.targetType === 'divider' ? body.targetType : null;
+    const direction = Number(body.direction) === -1 ? -1 : Number(body.direction) === 1 ? 1 : 0;
+    if (!targetId || !targetType || !direction) return Response.json({ error: '排序参数无效' }, { status: 400 });
+
+    const rows = targetType === 'category'
+      ? database.prepare("SELECT 'category' AS kind, id, position FROM categories ORDER BY position, id").all() as Array<{ kind: string; id: number; position: number }>
+      : database.prepare(`
+          SELECT kind, id, position FROM (
+            SELECT 'site' AS kind, id, category_id, position FROM sites
+            UNION ALL
+            SELECT 'divider' AS kind, id, category_id, position FROM dividers
+          )
+          WHERE category_id IS ?
+          ORDER BY position, kind, id
+        `).all(id(body.categoryId)) as Array<{ kind: string; id: number; position: number }>;
+    const currentIndex = rows.findIndex((row) => row.kind === targetType && row.id === targetId);
+    const neighbor = rows[currentIndex + direction];
+    if (currentIndex < 0 || !neighbor) return Response.json({ ...snapshot(database, true), configured: true });
+
+    const table = targetType === 'category' ? 'categories' : `${targetType}s`;
+    const neighborTable = neighbor.kind === 'category' ? 'categories' : `${neighbor.kind}s`;
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      database.prepare(`UPDATE ${table} SET position = ? WHERE id = ?`).run(neighbor.position, targetId);
+      database.prepare(`UPDATE ${neighborTable} SET position = ? WHERE id = ?`).run(rows[currentIndex].position, neighbor.id);
+      database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+    return Response.json({ ...snapshot(database, true), configured: true });
+  }
   const targetId = id(body.id);
   if (!targetId) return Response.json({ error: '记录不存在' }, { status: 400 });
   if (body.type === 'category') {
