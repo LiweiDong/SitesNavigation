@@ -1,0 +1,17 @@
+services:
+  fangzhou-navigation:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      DATA_DIR: /app/data
+    volumes:
+      - fangzhou-data:/app/data
+
+volumes:
+  fangzhou-data:

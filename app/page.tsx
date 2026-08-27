@@ -1,0 +1,105 @@
+'use client';
+
+import { FormEvent, MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+
+type Category = { id: number; name: string; position: number };
+type Site = { id: number; categoryId: number | null; name: string; url: string; description: string; color: string; position: number };
+type Divider = { id: number; categoryId: number | null; name: string; position: number };
+type Snapshot = { categories: Category[]; sites: Site[]; dividers: Divider[] };
+type SiteDraft = { id?: number; name: string; url: string; description: string; categoryId: string; color: string };
+type DividerDraft = { id?: number; name: string; categoryId: string };
+
+const starter: Snapshot = {
+  categories: [{ id: 1, name: '工作', position: 0 }, { id: 2, name: '设计', position: 1 }, { id: 3, name: '开发', position: 2 }],
+  sites: [
+    { id: 1, categoryId: 1, name: 'Linear', url: 'https://linear.app', description: '产品与任务管理', color: 'purple', position: 0 },
+    { id: 2, categoryId: 1, name: 'Notion', url: 'https://notion.so', description: '笔记、文档与知识库', color: 'cream', position: 1 },
+    { id: 3, categoryId: 2, name: 'Figma', url: 'https://figma.com', description: '设计与原型协作', color: 'coral', position: 2 },
+    { id: 4, categoryId: 3, name: 'GitHub', url: 'https://github.com', description: '代码仓库与项目', color: 'ink', position: 3 },
+  ],
+  dividers: [],
+};
+const blankSite: SiteDraft = { name: '', url: '', description: '', categoryId: '', color: 'sage' };
+const colors = ['sage', 'purple', 'coral', 'ink', 'cream', 'red', 'blue'];
+
+function SiteIcon({ site }: { site: Site }) {
+  const direct = new URL('/favicon.ico', site.url).toString();
+  const [source, setSource] = useState(direct);
+  const [failed, setFailed] = useState(false);
+  let icon = <span>{site.name.slice(0, 1).toUpperCase()}</span>;
+  if (!failed) {
+    // Arbitrary user-entered favicon hosts cannot be listed in Next Image config.
+    // eslint-disable-next-line @next/next/no-img-element
+    icon = <img src={source} alt="" onError={() => source === direct ? setSource(`https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(site.url)}&sz=128`) : setFailed(true)} />;
+  }
+  return <div className={`site-icon ${site.color}`}>{icon}</div>;
+}
+
+export default function Home() {
+  const [data, setData] = useState<Snapshot>(starter);
+  const [selected, setSelected] = useState<number | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const [siteDraft, setSiteDraft] = useState<SiteDraft | null>(null);
+  const [dividerDraft, setDividerDraft] = useState<DividerDraft | null>(null);
+  const [categoryDraft, setCategoryDraft] = useState<{ id?: number; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { fetch('/api/navigation').then((r) => r.json()).then((result) => setData({ ...result, dividers: result.dividers ?? [] })).catch(() => setMessage('暂时无法读取保存的数据')); }, []);
+  useEffect(() => { const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchRef.current?.focus(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
+  useEffect(() => { if (!message) return; const timer = window.setTimeout(() => setMessage(''), 2600); return () => window.clearTimeout(timer); }, [message]);
+
+  const visibleSites = useMemo(() => data.sites.filter((site) => {
+    const inCategory = selected === 'all' || site.categoryId === selected; const term = query.trim().toLowerCase();
+    return inCategory && (!term || `${site.name} ${site.description} ${site.url}`.toLowerCase().includes(term));
+  }), [data.sites, query, selected]);
+  const visibleItems = useMemo(() => {
+    const sites = visibleSites.map((site) => ({ ...site, kind: 'site' as const }));
+    if (query.trim()) return sites;
+    const dividers = data.dividers.filter((item) => selected === 'all' || item.categoryId === selected).map((item) => ({ ...item, kind: 'divider' as const }));
+    return [...sites, ...dividers].sort((a, b) => a.position - b.position);
+  }, [data.dividers, query, selected, visibleSites]);
+  const activeName = selected === 'all' ? '全部站点' : data.categories.find((item) => item.id === selected)?.name ?? '全部站点';
+
+  async function mutate(method: 'POST' | 'PATCH' | 'DELETE', payload: Record<string, unknown>, success: string) {
+    setBusy(true);
+    try { const response = await fetch('/api/navigation', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || '保存失败'); setData({ ...result, dividers: result.dividers ?? [] }); setMessage(success); return true; }
+    catch (error) { setMessage(error instanceof Error ? error.message : '保存失败'); return false; }
+    finally { setBusy(false); }
+  }
+  async function saveSite(event: FormEvent) { event.preventDefault(); if (!siteDraft) return; const ok = await mutate(siteDraft.id ? 'PATCH' : 'POST', { type: 'site', ...siteDraft, categoryId: siteDraft.categoryId || null }, siteDraft.id ? '站点已更新' : '站点已添加'); if (ok) setSiteDraft(null); }
+  async function saveDivider(event: FormEvent) { event.preventDefault(); if (!dividerDraft) return; const ok = await mutate(dividerDraft.id ? 'PATCH' : 'POST', { type: 'divider', ...dividerDraft, categoryId: dividerDraft.categoryId || null }, dividerDraft.id ? '分隔符已更新' : '分隔符已添加'); if (ok) setDividerDraft(null); }
+  async function saveCategory(event: FormEvent) { event.preventDefault(); if (!categoryDraft) return; const ok = await mutate(categoryDraft.id ? 'PATCH' : 'POST', { type: 'category', ...categoryDraft }, categoryDraft.id ? '分类已更新' : '分类已添加'); if (ok) setCategoryDraft(null); }
+  function editSite(event: MouseEvent, site: Site) { event.preventDefault(); event.stopPropagation(); setSiteDraft({ id: site.id, name: site.name, url: site.url, description: site.description, categoryId: site.categoryId?.toString() ?? '', color: site.color }); }
+
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><span className="brand-mark">↗</span><span>方舟</span></div>
+      <nav className="nav-list" aria-label="站点分类">
+        <button className={`nav-item ${selected === 'all' ? 'active' : ''}`} onClick={() => setSelected('all')}><span>⌘</span>全部站点<em>{data.sites.length}</em></button>
+        {data.categories.map((category, index) => <button className={`nav-item ${selected === category.id ? 'active' : ''}`} key={category.id} onClick={() => setSelected(category.id)} onDoubleClick={() => setCategoryDraft({ id: category.id, name: category.name })}><span>{['◇','◌','△','□'][index % 4]}</span>{category.name}<em>{data.sites.filter((site) => site.categoryId === category.id).length}</em></button>)}
+      </nav>
+      <button className="add-category" onClick={() => setCategoryDraft({ name: '' })}>＋ 添加分类</button><p className="category-hint">双击分类可编辑</p><p className="sidebar-foot">你的私人互联网入口</p>
+    </aside>
+
+    <section className="content">
+      <header className="topbar"><label className="search-wrap"><span>⌕</span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} aria-label="搜索站点" placeholder="搜索你的站点…" /><kbd>⌘ K</kbd></label><div className="top-actions"><button className="add-divider" onClick={() => setDividerDraft({ name: '', categoryId: selected === 'all' ? '' : String(selected) })}>— 分隔符</button><button className="add-site" onClick={() => setSiteDraft({ ...blankSite, categoryId: selected === 'all' ? '' : String(selected) })}>＋ 添加站点</button></div></header>
+      <div className="mobile-categories"><button className={selected === 'all' ? 'active' : ''} onClick={() => setSelected('all')}>全部</button>{data.categories.map((category) => <button className={selected === category.id ? 'active' : ''} onClick={() => setSelected(category.id)} key={category.id}>{category.name}</button>)}<button onClick={() => setCategoryDraft({ name: '' })}>＋</button></div>
+      <div className="hero"><p className="eyebrow">YOUR PRIVATE COMPASS</p><h1>今天，要去哪里？</h1><p>把常去的地方放在手边，让每一次出发都更简单。</p></div>
+      <div className="section-head"><div><h2>{activeName}</h2><span>{visibleSites.length} 个收藏</span></div>{selected !== 'all' && <button className="manage-category" onClick={() => { const category = data.categories.find((item) => item.id === selected); if (category) setCategoryDraft({ id: category.id, name: category.name }); }}>编辑分类</button>}</div>
+      <div className="site-grid">
+        {visibleItems.map((item) => item.kind === 'site' ? <div className="site-card" key={`site-${item.id}`}><a className="card-main" href={item.url} target="_blank" rel="noreferrer"><SiteIcon key={item.url} site={item} /><div className="card-copy"><h3>{item.name}</h3><p>{item.description || new URL(item.url).hostname.replace(/^www\./, '')}</p></div><span className="card-arrow">↗</span></a><button className="card-menu" onClick={(event) => editSite(event, item)} aria-label={`编辑 ${item.name}`}>•••</button></div> : <div className="divider-row" key={`divider-${item.id}`}><span>{item.name}</span><i /><button onClick={() => setDividerDraft({ id: item.id, name: item.name, categoryId: item.categoryId?.toString() ?? '' })}>编辑</button></div>)}
+        <button className="empty-card" onClick={() => setSiteDraft({ ...blankSite, categoryId: selected === 'all' ? '' : String(selected) })}><span>＋</span><strong>添加站点</strong></button>
+      </div>
+      {visibleSites.length === 0 && query && <div className="no-results"><span>⌕</span><strong>没有找到匹配的站点</strong><p>换个关键词，或添加一个新站点。</p></div>}
+    </section>
+
+    {siteDraft && <div className="modal-backdrop" onMouseDown={() => !busy && setSiteDraft(null)}><form className="modal" onSubmit={saveSite} onMouseDown={(event) => event.stopPropagation()}><div className="modal-head"><div><p>{siteDraft.id ? 'EDIT DESTINATION' : 'NEW DESTINATION'}</p><h2>{siteDraft.id ? '编辑站点' : '添加站点'}</h2></div><button type="button" onClick={() => setSiteDraft(null)}>×</button></div><label>名称<input autoFocus required value={siteDraft.name} onChange={(event) => setSiteDraft({ ...siteDraft, name: event.target.value })} placeholder="例如：Notion" /></label><label>网址<input required value={siteDraft.url} onChange={(event) => setSiteDraft({ ...siteDraft, url: event.target.value })} placeholder="notion.so" /></label><label>描述<input value={siteDraft.description} onChange={(event) => setSiteDraft({ ...siteDraft, description: event.target.value })} placeholder="它是做什么的？" /></label><div className="form-row"><label>分类<select value={siteDraft.categoryId} onChange={(event) => setSiteDraft({ ...siteDraft, categoryId: event.target.value })}><option value="">未分类</option>{data.categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><fieldset><legend>备用颜色</legend><div className="color-list">{colors.map((color) => <button aria-label={color} type="button" className={`${color} ${siteDraft.color === color ? 'chosen' : ''}`} onClick={() => setSiteDraft({ ...siteDraft, color })} key={color} />)}</div></fieldset></div><p className="favicon-note">保存后会自动加载该网站的图标，加载失败时使用首字母。</p><div className="modal-actions">{siteDraft.id && <button className="delete-button" type="button" disabled={busy} onClick={async () => { if (await mutate('DELETE', { type: 'site', id: siteDraft.id }, '站点已删除')) setSiteDraft(null); }}>删除</button>}<span /><button type="button" className="cancel-button" onClick={() => setSiteDraft(null)}>取消</button><button className="save-button" disabled={busy}>{busy ? '保存中…' : '保存站点'}</button></div></form></div>}
+
+    {dividerDraft && <div className="modal-backdrop" onMouseDown={() => !busy && setDividerDraft(null)}><form className="modal compact" onSubmit={saveDivider} onMouseDown={(event) => event.stopPropagation()}><div className="modal-head"><div><p>DIVIDER</p><h2>{dividerDraft.id ? '编辑分隔符' : '添加分隔符'}</h2></div><button type="button" onClick={() => setDividerDraft(null)}>×</button></div><label>标题<input autoFocus required value={dividerDraft.name} onChange={(event) => setDividerDraft({ ...dividerDraft, name: event.target.value })} placeholder="例如：常用工具" /></label><label>所属分类<select value={dividerDraft.categoryId} onChange={(event) => setDividerDraft({ ...dividerDraft, categoryId: event.target.value })}><option value="">全部 / 未分类</option>{data.categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><div className="modal-actions">{dividerDraft.id && <button className="delete-button" type="button" disabled={busy} onClick={async () => { if (await mutate('DELETE', { type: 'divider', id: dividerDraft.id }, '分隔符已删除')) setDividerDraft(null); }}>删除</button>}<span /><button type="button" className="cancel-button" onClick={() => setDividerDraft(null)}>取消</button><button className="save-button" disabled={busy}>{busy ? '保存中…' : '保存分隔符'}</button></div></form></div>}
+
+    {categoryDraft && <div className="modal-backdrop" onMouseDown={() => !busy && setCategoryDraft(null)}><form className="modal compact" onSubmit={saveCategory} onMouseDown={(event) => event.stopPropagation()}><div className="modal-head"><div><p>CATEGORY</p><h2>{categoryDraft.id ? '编辑分类' : '添加分类'}</h2></div><button type="button" onClick={() => setCategoryDraft(null)}>×</button></div><label>分类名称<input autoFocus required value={categoryDraft.name} onChange={(event) => setCategoryDraft({ ...categoryDraft, name: event.target.value })} placeholder="例如：灵感" /></label><div className="modal-actions">{categoryDraft.id && <button className="delete-button" type="button" disabled={busy} onClick={async () => { if (await mutate('DELETE', { type: 'category', id: categoryDraft.id }, '分类已删除，原内容已移至未分类')) { setCategoryDraft(null); setSelected('all'); } }}>删除</button>}<span /><button type="button" className="cancel-button" onClick={() => setCategoryDraft(null)}>取消</button><button className="save-button" disabled={busy}>{busy ? '保存中…' : '保存分类'}</button></div></form></div>}
+    {message && <div className="toast" role="status">{message}</div>}
+  </main>;
+}
