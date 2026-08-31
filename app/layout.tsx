@@ -12,6 +12,10 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: '方舟 · 个人导航',
   description: '把常去的站点收进你的私人互联网入口。',
+  icons: {
+    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }, { url: '/favicon.ico', sizes: 'any' }],
+    apple: '/apple-touch-icon.png',
+  },
   openGraph: {
     title: '方舟 · 个人导航',
     description: '你的私人互联网入口。',

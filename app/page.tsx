@@ -1,6 +1,7 @@
 'use client';
 
 import { DragEvent as ReactDragEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 
 type Category = { id: number; name: string; position: number; isPrivate: number };
 type Site = { id: number; categoryId: number | null; name: string; url: string; description: string; color: string; position: number; isPrivate: number };
@@ -41,14 +42,12 @@ function getSavedTheme(): Theme {
 }
 
 function SiteIcon({ site }: { site: Site }) {
-  const direct = new URL('/favicon.ico', site.url).toString();
-  const [source, setSource] = useState(direct);
   const [failed, setFailed] = useState(false);
   let icon = <span>{site.name.slice(0, 1).toUpperCase()}</span>;
   if (!failed) {
     // Arbitrary user-entered favicon hosts cannot be listed in Next Image config.
     // eslint-disable-next-line @next/next/no-img-element
-    icon = <img src={source} alt="" onError={() => source === direct ? setSource(`https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(site.url)}&sz=128`) : setFailed(true)} />;
+    icon = <img src={`/api/favicon?url=${encodeURIComponent(site.url)}`} alt="" onError={() => setFailed(true)} />;
   }
   return <div className={`site-icon ${site.color}`}>{icon}</div>;
 }
@@ -160,7 +159,7 @@ export default function Home() {
 
   return <main className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">↗</span><span>{data.siteName}</span></div>
+      <div className="brand"><span className="brand-mark"><Image src="/favicon.svg" alt="" width={30} height={30} priority /></span><span>{data.siteName}</span></div>
       <nav className="nav-list" aria-label="站点分类">
         <button className={`nav-item ${selected === 'all' ? 'active' : ''}`} onClick={() => setSelected('all')}><span>⌘</span>全部站点<em>{data.sites.length}</em></button>
         {data.categories.map((category, index) => <div className={`nav-entry ${draggedItem?.kind === 'category' && draggedItem.id === category.id ? 'dragging' : ''} ${dragOverKey === `category-${category.id}` ? 'drop-target' : ''}`} key={category.id} onDragOver={(event) => { if (draggedItem?.kind === 'category') { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDragOverKey(`category-${category.id}`); } }} onDrop={(event) => dropCategory(event, category.id)}><button className={`nav-item ${selected === category.id ? 'active' : ''}`} onClick={() => setSelected(category.id)} onDoubleClick={() => data.authenticated && setCategoryDraft({ id: category.id, name: category.name, isPrivate: Boolean(category.isPrivate) })}><span>{category.isPrivate ? '●' : ['◇','◌','△','□'][index % 4]}</span>{category.name}<em>{data.sites.filter((site) => site.categoryId === category.id).length}</em></button>{data.authenticated && reorderMode && <div className="nav-order"><span className="drag-handle" draggable onDragStart={(event) => beginDrag(event, { kind: 'category', id: category.id, categoryId: null })} onDragEnd={endDrag} onKeyDown={(event) => keyboardMove(event, { kind: 'category', id: category.id, categoryId: null })} role="button" tabIndex={0} aria-label={`拖动分类 ${category.name} 排序，或按上下方向键调整`}>⠿</span></div>}</div>)}
